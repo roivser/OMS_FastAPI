@@ -14,4 +14,4 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(120), nullable=False)
     is_active: Mapped[bool] = mapped_column(default=True)
 
-    order = relationship("Order", back_populates="users")
+    orders: Mapped[list["Order"]] = relationship(back_populates="user")
