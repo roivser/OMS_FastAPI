@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models import Order
 from app.schemas.orders import OrderCreate, OrderResponse
@@ -18,7 +19,6 @@ async def create_order(data: OrderCreate, session: AsyncSession = Depends(get_db
 
 @router.get("/")
 async def get_orders(session: AsyncSession = Depends(get_db)) -> list[OrderResponse]:
-    # Достаем все заказы, сортируя по дате (самые новые сверху)
-    stmt = select(Order).order_by(Order.created_at.desc())
+    stmt = select(Order).options(selectinload(Order.items)).order_by(Order.created_at.desc())
     result = await session.execute(stmt)
     return result.scalars().all()
