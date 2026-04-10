@@ -8,16 +8,15 @@ export interface Product {
 
 export interface OrderItem {
     id: string;
-    product_id: string;
+    productId: string;
     quantity: number;
-    price_at_purchase: number;
+    priceAtPurchase: number;
 }
 
 export interface Order {
     id: string;
-    user_id: string;
     status: 'PENDING' | 'PAID' | 'SHIPPED' | 'CANCELLED';
-    total_amount: number;
-    created_at: string;
+    totalAmount: number;
+    createdAt: string;
     items: OrderItem[];
 }
