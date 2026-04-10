@@ -3,11 +3,9 @@ from uuid import UUID
 from datetime import datetime
 
 from .base import Base
-from pydantic import Field, ConfigDict
+from pydantic import Field
 
 from ..models.order import Status
-
-
 
 
 class OrderItemCreate(Base):
