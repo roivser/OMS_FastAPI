@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.products import router as products_router
 from app.api.v1.orders import router as orders_router
+from app.api.v1.auth import router as auth_router
 
 app = FastAPI(title="Order Management System")
 
@@ -15,6 +16,7 @@ app.add_middleware(
 
 app.include_router(products_router, prefix="/api/v1")
 app.include_router(orders_router, prefix="/api/v1")
+app.include_router(auth_router, prefix="/api/v1")
 
 
 @app.get("/ping")
