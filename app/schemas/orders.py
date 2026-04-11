@@ -15,7 +15,7 @@ class OrderItemCreate(Base):
 
 class OrderCreate(Base):
     items: list[OrderItemCreate] = Field(..., min_length=1)
-    phone: str = Field(..., alias="phone")
+    phone: str
 
 
 class OrderItemResponse(OrderItemCreate):
@@ -29,3 +29,4 @@ class OrderResponse(OrderCreate):
     status: Status = Field(..., alias="status")
     total_amount: decimal.Decimal = Field(..., alias="totalAmount")
     created_at: datetime = Field(..., alias="createdAt")
+    phone: str | None = None
