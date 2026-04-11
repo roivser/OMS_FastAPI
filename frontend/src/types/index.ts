@@ -20,3 +20,14 @@ export interface Order {
     createdAt: string;
     items: OrderItem[];
 }
+
+export interface User {
+    id: string;
+    email: string;
+    is_admin: boolean;
+}
+
+export interface TokenResponse {
+    access_token: string;
+    token_type: string;
+}
