@@ -15,6 +15,7 @@ class OrderItemCreate(Base):
 
 class OrderCreate(Base):
     items: list[OrderItemCreate] = Field(..., min_length=1)
+    phone: str = Field(..., alias="phone")
 
 
 class OrderItemResponse(OrderItemCreate):

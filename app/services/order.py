@@ -17,7 +17,7 @@ async def create_order(user_id: UUID, items: OrderCreate, session: AsyncSession)
     db_products = result.scalars().all()
 
     total_amount = 0
-    order = Order(user_id=user_id, status=Status.PENDING)
+    order = Order(user_id=user_id, status=Status.PENDING, phone=items.phone)
     products_map = {p.id: p for p in db_products}
 
     for item in items.items:
