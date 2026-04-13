@@ -69,6 +69,12 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSessi
     return {"access_token": access_token, "token_type": "bearer"}
 
 
+@router.get("/me", response_model=UserResponse)
+async def get_me(current_user: User = Depends(get_current_user)):
+    """Получить данные текущего авторизованного пользователя"""
+    return current_user
+
+
 @router.patch("/me", response_model=UserResponse)
 async def update_profile(
         data: UserUpdate,
