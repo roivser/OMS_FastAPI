@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
@@ -26,14 +28,19 @@ async def get_current_user(
     try:
         # Расшифровываем токен
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id: str = payload.get("sub")
-        if user_id is None:
+        user_id_str: str = payload.get("sub")
+
+        if user_id_str is None:
             raise credentials_exception
-    except JWTError:
+
+        # ПРЕВРАЩАЕМ СТРОКУ В ОБЪЕКТ UUID
+        user_uuid = UUID(user_id_str)
+
+    except (JWTError, ValueError):  # ValueError нужен на случай, если строка не является UUID
         raise credentials_exception
 
-    # Ищем пользователя в БД
-    query = select(User).where(User.id == user_id)
+    # Ищем пользователя в БД по правильному типу UUID
+    query = select(User).where(User.id == user_uuid)
     result = await db.execute(query)
     user = result.scalar_one_or_none()
 
