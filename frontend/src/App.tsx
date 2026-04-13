@@ -41,9 +41,8 @@ function App() {
     const getStatusColor = (status: string) => {
         const safeStatus = (status || '').toLowerCase();
         switch (safeStatus) {
-            case 'completed':
+            case 'PAID':
                 return 'bg-emerald-100 text-emerald-800';
-            case 'canceled':
             case 'cancelled':
                 return 'bg-red-100 text-red-800';
             default:
@@ -452,8 +451,8 @@ function App() {
                                                         onChange={(e) => handleUpdateStatus(order.id, e.target.value)}
                                                     >
                                                         <option value="pending">Ожидает (PENDING)</option>
-                                                        <option value="completed">Выполнен (COMPLETED)</option>
-                                                        <option value="canceled">Отменен (CANCELED)</option>
+                                                        <option value="PAID">Выполнен (PAID)</option>
+                                                        <option value="cancelled">Отменен (CANCELLED)</option>
                                                     </select>
                                                     {/* КНОПКА ОТКРЫТИЯ ДЕТАЛЕЙ */}
                                                     <button onClick={() => setSelectedOrder(order)}
