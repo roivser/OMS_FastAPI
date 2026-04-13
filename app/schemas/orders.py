@@ -19,8 +19,10 @@ class OrderCreate(Base):
 
 
 class OrderItemResponse(OrderItemCreate):
-    id: UUID = Field(..., alias="id")
-    price_at_purchase: decimal.Decimal = Field(..., alias="priceAtPurchase")
+    id: UUID
+    product_id: UUID
+    quantity: int
+    price_at_purchase: float
 
 
 class OrderResponse(OrderCreate):
