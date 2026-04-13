@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-
+from app.core.config import settings
+from app.core.email import send_new_order_email
 from app.models import Order
 from app.models.user import User
 from app.schemas.orders import OrderCreate, OrderResponse
@@ -18,14 +19,27 @@ router = APIRouter(prefix="/orders", tags=["Orders"])
 @router.post("/", response_model=OrderResponse)
 async def create_order(
         data: OrderCreate,
+        background_tasks: BackgroundTasks, # Инжектим класс фоновых задач
         session: AsyncSession = Depends(get_db),
         current_user: User = Depends(get_current_user)
 ):
-    return await service_create_order(
+    # 1. Создаем заказ
+    complete_order = await service_create_order(
         user_id=current_user.id,
         items=data,
         session=session
     )
+
+    # 2. Передаем задачу на отправку письма в фон!
+    background_tasks.add_task(
+        send_new_order_email,
+        order=complete_order,
+        user_email=current_user.email,
+        admin_email=settings.ADMIN_EMAIL # Почта админа
+    )
+
+    # 3. Мгновенно возвращаем ответ на фронтенд
+    return complete_order
 
 
 @router.get("/", response_model=list[OrderResponse])
