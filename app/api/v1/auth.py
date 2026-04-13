@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db.database import get_db
 from app.models.user import User
-from app.schemas.user import UserCreate, UserResponse, Token
+from app.schemas.user import UserCreate, UserResponse, Token, UserUpdate
 from app.core.security import get_password_hash, verify_password, create_access_token
 from app.services.deps import get_current_user
 
@@ -69,7 +69,18 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSessi
     return {"access_token": access_token, "token_type": "bearer"}
 
 
-@router.get("/me", response_model=UserResponse)
-async def get_me(current_user: User = Depends(get_current_user)):
-    """Получить данные текущего авторизованного пользователя"""
+@router.patch("/me", response_model=UserResponse)
+async def update_profile(
+        data: UserUpdate,
+        current_user: User = Depends(get_current_user),
+        session: AsyncSession = Depends(get_db)
+):
+    if data.email: current_user.email = data.email
+    if data.name: current_user.name = data.name
+    if data.phone: current_user.phone = data.phone
+    if data.password:
+        current_user.hashed_password = get_password_hash(data.password)
+
+    await session.commit()
+    await session.refresh(current_user)
     return current_user
