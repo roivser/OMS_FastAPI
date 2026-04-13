@@ -36,6 +36,7 @@ function App() {
 
     // --- УТИЛИТЫ ---
     const showToast = (message: any, type: 'success' | 'error') => {
+        // Защита от падений: если бэкенд прислал массив объектов (ошибка 422), достаем текст
         let safeMessage = "Произошла ошибка";
         if (typeof message === 'string') {
             safeMessage = message;
@@ -119,10 +120,13 @@ function App() {
         e.preventDefault();
         try {
             if (isLoginMode) {
-                // Отправляем как JSON, поле называется username, как того требует бэкенд
-                const response = await apiClient.post('/auth/login', {
-                    username: authForm.email,
-                    password: authForm.password
+                const formData = new URLSearchParams();
+                formData.append('username', authForm.email);
+                formData.append('password', authForm.password);
+
+                // Явно указываем заголовок для логина OAuth2
+                const response = await apiClient.post('/auth/login', formData, {
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded'}
                 });
 
                 localStorage.setItem('token', response.data.access_token);
@@ -229,7 +233,7 @@ function App() {
                 description: productForm.description,
                 price: Number(productForm.price),
                 stock_quantity: Number(productForm.stock_quantity),
-                image_url: imageUrl || (editingId ? undefined : null)
+                image_url: imageUrl || (editingId ? undefined : null) // Если редактируем и нет файла, не стираем старый
             };
 
             if (editingId) {
@@ -453,7 +457,9 @@ function App() {
                         </div>
                     ) : activeTab === 'admin' ? (
                         <div className="flex flex-col gap-8">
+                            {/* БЛОК 1: ТОВАРЫ (ФОРМА + СПИСОК) */}
                             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                                {/* Левая колонка: Форма */}
                                 <div
                                     className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 lg:col-span-1 h-fit">
                                     <h2 className="text-xl font-bold text-slate-800 mb-6">{editingId ? 'Редактировать товар' : 'Новый товар'}</h2>
@@ -501,6 +507,7 @@ function App() {
                                     </form>
                                 </div>
 
+                                {/* Правая колонка: Список товаров */}
                                 <div
                                     className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden lg:col-span-2">
                                     <div className="p-6 border-b border-gray-100 bg-slate-50">
@@ -558,6 +565,7 @@ function App() {
                                 </div>
                             </div>
 
+                            {/* БЛОК 2: ЗАКАЗЫ СИСТЕМЫ */}
                             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                                 <div
                                     className="p-6 border-b border-gray-100 bg-slate-50 flex justify-between items-center">
@@ -644,8 +652,8 @@ function App() {
                             <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
                                 {selectedOrder.items && selectedOrder.items.length > 0 ? (
                                     selectedOrder.items.map(item => {
-                                        const pId = item.product_id || item.product_id || '';
-                                        const price = item.price_at_purchase || item.price_at_purchase || 0;
+                                        const pId = item.product_id || item.productId || '';
+                                        const price = item.price_at_purchase || item.priceAtPurchase || 0;
                                         const product = products.find(p => p.id === pId);
                                         return (
                                             <div key={item.id}
