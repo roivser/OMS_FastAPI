@@ -29,7 +29,7 @@ async def send_new_order_email(order: Order, user_email: str, admin_email: Email
     <div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
         <h2 style="color: #2563eb;">Новый заказ в OMS System!</h2>
         <p><strong>ID Заказа:</strong> <span style="font-family: monospace;">{order.id}</span></p>
-        <p><strong>Клиент:</strong> {order.name} <strong>(email)</strong>: ({user_email})</p>
+        <p><strong>Клиент:</strong> {order.name}</p>
         <p><strong>E-mail:</strong>: ({user_email})</p>
         <p><strong>Телефон для связи:</strong> {order.phone or 'Не указан'}</p>
 
