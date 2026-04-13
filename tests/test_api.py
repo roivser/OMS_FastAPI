@@ -77,7 +77,7 @@ async def test_create_order_success(async_client):
     order_data = order_resp.json()
 
     assert order_data["name"] == "Иван Тестов"
-    assert order_data["totalAmount"] == 2000.0
+    assert order_data["totalAmount"] == "2000.00"
     assert order_data["status"] == "PENDING"
 
     check_stock_resp = await async_client.get("/api/v1/products/")
