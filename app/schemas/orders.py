@@ -30,3 +30,7 @@ class OrderResponse(OrderCreate):
     total_amount: decimal.Decimal = Field(..., alias="totalAmount")
     created_at: datetime = Field(..., alias="createdAt")
     phone: str | None = None
+
+
+class OrderStatusUpdate(Base):
+    status: str
