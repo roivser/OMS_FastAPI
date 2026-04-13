@@ -10,7 +10,6 @@ interface CartItem extends Product {
 }
 
 function App() {
-    // --- СОСТОЯНИЯ ---
     const [token, setToken] = useState<string | null>(localStorage.getItem('token'));
     const [user, setUser] = useState<User | null>(null);
     const [isLoginMode, setIsLoginMode] = useState(true);
@@ -20,6 +19,9 @@ function App() {
     const [products, setProducts] = useState<Product[]>([]);
     const [orders, setOrders] = useState<Order[]>([]);
     const [adminOrders, setAdminOrders] = useState<Order[]>([]);
+
+    // НОВЫЙ СТЕЙТ: Хранит заказ, по которому кликнули, чтобы открыть модалку
+    const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState<Toast>(null);
@@ -31,17 +33,18 @@ function App() {
         name: '', description: '', price: '', stock_quantity: ''
     });
 
-    // --- УТИЛИТЫ ---
     const showToast = (message: string, type: 'success' | 'error') => {
         setToast({message, type});
         setTimeout(() => setToast(null), 3000);
     };
 
     const getStatusColor = (status: string) => {
-        switch (status) {
-            case 'PAID':
+        const safeStatus = (status || '').toLowerCase();
+        switch (safeStatus) {
+            case 'completed':
                 return 'bg-emerald-100 text-emerald-800';
-            case 'CANCELLED':
+            case 'canceled':
+            case 'cancelled':
                 return 'bg-red-100 text-red-800';
             default:
                 return 'bg-amber-100 text-amber-800';
@@ -79,14 +82,17 @@ function App() {
             const response = await apiClient.get<Order[]>('/orders/all');
             setAdminOrders(response.data);
         } catch (error) {
-            console.error("Ошибка загрузки заказов админа", error);
         }
     }, []);
 
     // --- ЭФФЕКТЫ ---
     useEffect(() => {
-        if (token) fetchMe();
-    }, [token, fetchMe]);
+        if (token) {
+            fetchMe();
+            // Загружаем товары в фоне всегда, чтобы знать их названия для деталей заказа
+            fetchProducts();
+        }
+    }, [token, fetchMe, fetchProducts]);
 
     useEffect(() => {
         if (!token) return;
@@ -97,7 +103,7 @@ function App() {
         else setLoading(false);
     }, [activeTab, fetchProducts, fetchOrders, fetchAdminOrders, token]);
 
-    // --- ОБРАБОТЧИКИ ДЕЙСТВИЙ ---
+    // --- ОБРАБОТЧИКИ ---
     const handleAuth = async (e: React.FormEvent) => {
         e.preventDefault();
         try {
@@ -153,7 +159,6 @@ function App() {
     const handleCheckout = async (e: React.FormEvent) => {
         e.preventDefault();
         if (cart.length === 0) return showToast('Корзина пуста', 'error');
-
         try {
             const payload = {
                 phone: phone,
@@ -200,33 +205,26 @@ function App() {
     if (!token) {
         return (
             <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+                {/* Блок авторизации остается без изменений */}
                 <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 max-w-md w-full">
                     <h1 className="text-3xl font-bold text-slate-800 mb-2 text-center">OMS System</h1>
                     <p className="text-slate-500 mb-8 text-center">{isLoginMode ? 'Войдите в систему' : 'Создайте аккаунт'}</p>
                     <form onSubmit={handleAuth} className="space-y-4">
-                        <div>
-                            <label className="block text-sm mb-1 font-medium text-slate-700">Email</label>
-                            <input type="email" required
-                                   className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
-                                   value={authForm.email}
-                                   onChange={(e) => setAuthForm({...authForm, email: e.target.value})}/>
+                        <div><label className="block text-sm mb-1 font-medium text-slate-700">Email</label><input
+                            type="email" required
+                            className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                            value={authForm.email} onChange={(e) => setAuthForm({...authForm, email: e.target.value})}/>
                         </div>
-                        <div>
-                            <label className="block text-sm mb-1 font-medium text-slate-700">Пароль</label>
-                            <input type="password" required minLength={4}
-                                   className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
-                                   value={authForm.password}
-                                   onChange={(e) => setAuthForm({...authForm, password: e.target.value})}/>
-                        </div>
+                        <div><label className="block text-sm mb-1 font-medium text-slate-700">Пароль</label><input
+                            type="password" required minLength={4}
+                            className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                            value={authForm.password}
+                            onChange={(e) => setAuthForm({...authForm, password: e.target.value})}/></div>
                         <button type="submit"
-                                className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-medium transition-colors">
-                            {isLoginMode ? 'Войти' : 'Регистрация'}
-                        </button>
+                                className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-medium transition-colors">{isLoginMode ? 'Войти' : 'Регистрация'}</button>
                     </form>
                     <button onClick={() => setIsLoginMode(!isLoginMode)}
-                            className="w-full mt-6 text-sm text-blue-600 hover:underline">
-                        {isLoginMode ? 'Нет аккаунта? Зарегистрироваться' : 'Уже есть аккаунт? Войти'}
-                    </button>
+                            className="w-full mt-6 text-sm text-blue-600 hover:underline">{isLoginMode ? 'Нет аккаунта? Зарегистрироваться' : 'Уже есть аккаунт? Войти'}</button>
                 </div>
                 {toast && <div
                     className={`fixed bottom-8 right-8 px-6 py-4 rounded-xl shadow-xl text-white font-medium ${toast.type === 'success' ? 'bg-emerald-500' : 'bg-red-500'}`}>{toast.message}</div>}
@@ -262,10 +260,8 @@ function App() {
                                     className={`px-4 py-2 rounded-lg font-medium text-sm transition-all ${activeTab === 'dashboard' ? 'bg-white shadow-sm' : 'text-slate-500'}`}>Мои
                                 заказы
                             </button>
-                            {user?.is_admin && (
-                                <button onClick={() => setActiveTab('admin')}
-                                        className={`px-4 py-2 rounded-lg font-medium text-sm transition-all ${activeTab === 'admin' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}>Админка</button>
-                            )}
+                            {user?.is_admin && <button onClick={() => setActiveTab('admin')}
+                                                       className={`px-4 py-2 rounded-lg font-medium text-sm transition-all ${activeTab === 'admin' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}>Админка</button>}
                         </div>
                         <button onClick={handleLogout}
                                 className="text-sm text-red-500 hover:bg-red-50 px-4 py-2 rounded-lg font-medium transition-colors">Выйти
@@ -312,19 +308,15 @@ function App() {
                             ) : (
                                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
                                     <h2 className="text-2xl font-bold text-slate-800 mb-6">Оформление заказа</h2>
-
                                     <div className="space-y-4 mb-8">
                                         {cart.map(item => (
                                             <div key={item.id}
                                                  className="flex justify-between items-center border-b border-gray-50 pb-4">
-                                                <div>
-                                                    <p className="font-bold text-slate-800">{item.name}</p>
-                                                    <p className="text-sm text-slate-500">{item.price} ₽
-                                                        x {item.cartQuantity} шт.</p>
-                                                </div>
-                                                <div className="flex items-center gap-4">
-                                                    <span
-                                                        className="font-bold text-slate-800">{item.price * item.cartQuantity} ₽</span>
+                                                <div><p className="font-bold text-slate-800">{item.name}</p><p
+                                                    className="text-sm text-slate-500">{item.price} ₽
+                                                    x {item.cartQuantity} шт.</p></div>
+                                                <div className="flex items-center gap-4"><span
+                                                    className="font-bold text-slate-800">{item.price * item.cartQuantity} ₽</span>
                                                     <button onClick={() => removeFromCart(item.id)}
                                                             className="text-red-500 hover:text-red-700 text-sm font-medium transition-colors">Удалить
                                                     </button>
@@ -332,28 +324,20 @@ function App() {
                                             </div>
                                         ))}
                                     </div>
-
                                     <form onSubmit={handleCheckout}
                                           className="bg-slate-50 p-6 rounded-xl border border-gray-100">
-                                        <div className="flex justify-between items-center mb-6">
-                                            <span className="text-lg text-slate-600">Итого к оплате:</span>
-                                            <span className="text-3xl font-black text-emerald-600">{cartTotal} ₽</span>
-                                        </div>
-
-                                        <div className="mb-6">
-                                            <label className="block text-sm font-medium text-slate-700 mb-1">Телефон для
-                                                связи</label>
-                                            <input
-                                                type="tel" required placeholder="+7 (999) 000-00-00"
-                                                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
-                                                value={phone}
-                                                onChange={(e) => setPhone(e.target.value)}
-                                            />
-                                        </div>
-
+                                        <div className="flex justify-between items-center mb-6"><span
+                                            className="text-lg text-slate-600">Итого к оплате:</span><span
+                                            className="text-3xl font-black text-emerald-600">{cartTotal} ₽</span></div>
+                                        <div className="mb-6"><label
+                                            className="block text-sm font-medium text-slate-700 mb-1">Телефон для
+                                            связи</label><input type="tel" required placeholder="+7 (999) 000-00-00"
+                                                                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+                                                                value={phone}
+                                                                onChange={(e) => setPhone(e.target.value)}/></div>
                                         <button type="submit"
-                                                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl transition-colors text-lg shadow-sm">
-                                            Подтвердить заказ
+                                                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl transition-colors text-lg shadow-sm">Подтвердить
+                                            заказ
                                         </button>
                                     </form>
                                 </div>
@@ -371,6 +355,7 @@ function App() {
                                         <th className="p-4 font-medium">Дата</th>
                                         <th className="p-4 font-medium">Статус</th>
                                         <th className="p-4 font-medium text-right">Сумма</th>
+                                        <th className="p-4"></th>
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -378,11 +363,17 @@ function App() {
                                         <tr key={o.id}
                                             className="border-b border-gray-50 hover:bg-slate-50 transition-colors">
                                             <td className="p-4 font-mono text-sm text-slate-600">{o.id.split('-')[0]}</td>
-                                            <td className="p-4 text-slate-600">{new Date(o.createdAt).toLocaleDateString()}</td>
+                                            <td className="p-4 text-slate-600">{new Date(o.createdAt || o.created_at || '').toLocaleDateString()}</td>
                                             <td className="p-4"><span
                                                 className={`px-2 py-1 rounded text-xs font-bold ${getStatusColor(o.status)}`}>{o.status || 'PENDING'}</span>
                                             </td>
-                                            <td className="p-4 font-bold text-slate-800 text-right">{o.totalAmount} ₽</td>
+                                            <td className="p-4 font-bold text-slate-800 text-right">{o.totalAmount || o.total_amount} ₽</td>
+                                            <td className="p-4 text-right">
+                                                {/* КНОПКА ОТКРЫТИЯ ДЕТАЛЕЙ */}
+                                                <button onClick={() => setSelectedOrder(o)}
+                                                        className="text-blue-600 hover:underline text-sm font-medium">Детали
+                                                </button>
+                                            </td>
                                         </tr>
                                     ))}
                                     </tbody>
@@ -439,7 +430,7 @@ function App() {
                                             <th className="p-4 font-medium">ID / Дата</th>
                                             <th className="p-4 font-medium">Контакты</th>
                                             <th className="p-4 font-medium">Сумма</th>
-                                            <th className="p-4 font-medium">Статус</th>
+                                            <th className="p-4 font-medium">Статус / Детали</th>
                                         </tr>
                                         </thead>
                                         <tbody>
@@ -450,32 +441,27 @@ function App() {
                                                     <div
                                                         className="font-mono text-slate-600 font-medium">{order.id.split('-')[0]}</div>
                                                     <div
-                                                        className="text-xs text-slate-400 mt-1">{new Date(order.createdAt).toLocaleString()}</div>
+                                                        className="text-xs text-slate-400 mt-1">{new Date(order.createdAt || order.created_at || '').toLocaleString()}</div>
                                                 </td>
-                                                <td className="p-4 text-slate-600">
-                                                    {order.phone || '—'}
-                                                </td>
-                                                <td className="p-4 font-bold text-emerald-600">{order.totalAmount} ₽</td>
-                                                <td className="p-4">
+                                                <td className="p-4 text-slate-600">{order.phone || '—'}</td>
+                                                <td className="p-4 font-bold text-emerald-600">{order.totalAmount || order.total_amount} ₽</td>
+                                                <td className="p-4 flex flex-col gap-2 items-start">
                                                     <select
                                                         className={`p-2 rounded-lg font-bold outline-none cursor-pointer border ${getStatusColor(order.status)}`}
-                                                        value={order.status || 'PENDING'}
+                                                        value={order.status || 'pending'}
                                                         onChange={(e) => handleUpdateStatus(order.id, e.target.value)}
                                                     >
-                                                        <option value="PENDING">Ожидает (PENDING)</option>
-                                                        <option value="PAID">Выполнен (PAID)</option>
-                                                        <option value="CANCELLED">Отменен (CANCELED)</option>
+                                                        <option value="pending">Ожидает (PENDING)</option>
+                                                        <option value="completed">Выполнен (COMPLETED)</option>
+                                                        <option value="canceled">Отменен (CANCELED)</option>
                                                     </select>
+                                                    {/* КНОПКА ОТКРЫТИЯ ДЕТАЛЕЙ */}
+                                                    <button onClick={() => setSelectedOrder(order)}
+                                                            className="text-blue-600 hover:underline text-xs font-medium ml-1">Подробнее
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ))}
-                                        {adminOrders.length === 0 && (
-                                            <tr>
-                                                <td colSpan={4} className="p-8 text-center text-slate-500">Заказов пока
-                                                    нет
-                                                </td>
-                                            </tr>
-                                        )}
                                         </tbody>
                                     </table>
                                 </div>
@@ -484,8 +470,67 @@ function App() {
                     )}
             </div>
 
+            {/* --- МОДАЛЬНОЕ ОКНО "ДЕТАЛИ ЗАКАЗА" --- */}
+            {selectedOrder && (
+                <div
+                    className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden animate-fade-in">
+                        <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-slate-50">
+                            <h3 className="text-xl font-bold text-slate-800">Детали заказа <span
+                                className="font-mono text-slate-500 text-lg">#{selectedOrder.id.split('-')[0]}</span>
+                            </h3>
+                            <button onClick={() => setSelectedOrder(null)}
+                                    className="text-slate-400 hover:text-slate-700 text-2xl font-bold leading-none">&times;</button>
+                        </div>
+
+                        <div className="p-6">
+                            <div className="grid grid-cols-2 gap-4 mb-6 text-sm">
+                                <div><span className="block text-slate-500 mb-1">Дата оформления:</span><span
+                                    className="font-medium text-slate-800">{new Date(selectedOrder.createdAt || selectedOrder.created_at || '').toLocaleString()}</span>
+                                </div>
+                                <div><span className="block text-slate-500 mb-1">Телефон клиента:</span><span
+                                    className="font-medium text-slate-800">{selectedOrder.phone || 'Не указан'}</span>
+                                </div>
+                                <div><span className="block text-slate-500 mb-1">Статус:</span><span
+                                    className={`px-2 py-1 rounded text-xs font-bold inline-block ${getStatusColor(selectedOrder.status)}`}>{selectedOrder.status || 'PENDING'}</span>
+                                </div>
+                            </div>
+
+                            <h4 className="font-bold text-slate-800 mb-3 border-b pb-2">Состав заказа</h4>
+                            <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
+                                {selectedOrder.items?.map(item => {
+                                    // Ищем название товара в общем списке товаров
+                                    const product = products.find(p => p.id === item.product_id);
+                                    const name = product ? product.name : `Товар #${item.product_id.split('-')[0]}`;
+
+                                    return (
+                                        <div key={item.id}
+                                             className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-gray-100">
+                                            <div>
+                                                <p className="font-medium text-slate-800">{name}</p>
+                                                <p className="text-xs text-slate-500 mt-1">{item.price_at_purchase} ₽
+                                                    x {item.quantity} шт.</p>
+                                            </div>
+                                            <div className="font-bold text-slate-800">
+                                                {item.price_at_purchase * item.quantity} ₽
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="p-6 border-t border-gray-100 bg-slate-50 flex justify-between items-center">
+                            <span className="text-slate-600 font-medium">Итоговая сумма:</span>
+                            <span
+                                className="text-2xl font-black text-emerald-600">{selectedOrder.totalAmount || selectedOrder.total_amount} ₽</span>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {toast && <div
-                className={`fixed bottom-8 right-8 px-6 py-4 rounded-xl shadow-xl text-white font-medium z-50 transition-all ${toast.type === 'success' ? 'bg-emerald-500' : 'bg-red-500'}`}>{toast.message}</div>}
+                className={`fixed bottom-8 right-8 px-6 py-4 rounded-xl shadow-xl text-white font-medium z-[100] transition-all ${toast.type === 'success' ? 'bg-emerald-500' : 'bg-red-500'}`}>{toast.message}</div>}
         </div>
     );
 }
