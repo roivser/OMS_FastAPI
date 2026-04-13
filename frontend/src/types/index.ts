@@ -25,6 +25,7 @@ export interface Order {
     created_at?: string;
     phone?: string | null;
     items: OrderItem[];
+    name?: string | null;
 }
 
 export interface User {
