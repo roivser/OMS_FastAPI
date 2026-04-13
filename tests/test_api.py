@@ -1,6 +1,12 @@
 import pytest
+from app.main import app
+from app.services.deps import get_current_admin, get_current_user
 
 pytestmark = pytest.mark.asyncio
+
+# ВАЖНО: Временно отключаем проверку на админа для тестов,
+# чтобы наш обычный тестовый юзер мог создать товар для проверки корзины
+app.dependency_overrides[get_current_admin] = get_current_user
 
 
 async def test_register_user(async_client):
@@ -9,7 +15,6 @@ async def test_register_user(async_client):
         "/api/v1/auth/register",
         json={"email": "test@example.com", "password": "securepassword"}
     )
-    # Исправили на 201 (Создано)
     assert response.status_code in [200, 201]
     data = response.json()
     assert data["email"] == "test@example.com"
@@ -84,7 +89,6 @@ async def test_create_order_success(async_client):
 async def test_create_order_insufficient_stock(async_client):
     """Тест: Ошибка при попытке купить больше товара, чем есть на складе"""
 
-    # ИСПРАВЛЕНИЕ: Добавили регистрацию юзера перед логином
     await async_client.post("/api/v1/auth/register", json={"email": "client2@example.com", "password": "pass"})
     login_resp = await async_client.post(
         "/api/v1/auth/login",
