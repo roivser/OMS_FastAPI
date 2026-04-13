@@ -1,28 +1,32 @@
 export interface Product {
-  id: string;
-  name: string;
-  description: string;
-  price: number;
-  stock_quantity: number;
-  image_url?: string | null;
+    id: string;
+    name: string;
+    description: string;
+    price: number;
+    stock_quantity: number;
+    image_url?: string | null;
 }
 
 export interface OrderItem {
     id: string;
-    product_id: string;
     quantity: number;
-    price_at_purchase: number;
+    // Делаем опциональными оба варианта написания
+    product_id?: string;
+    productId?: string;
+    price_at_purchase?: number;
+    priceAtPurchase?: number;
 }
 
 export interface Order {
     id: string;
     status: string;
+    // Поддержка как snake_case, так и camelCase от бэкенда
     totalAmount?: number;
     total_amount?: number;
     createdAt?: string;
     created_at?: string;
     phone?: string | null;
-    items: OrderItem[];
+    items: OrderItem[]; // Массив товаров для модального окна
 }
 
 export interface User {
