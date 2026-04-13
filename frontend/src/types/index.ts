@@ -31,4 +31,6 @@ export interface User {
     id: string;
     email: string;
     is_admin: boolean;
+    name?: string | null;
+    phone?: string | null;
 }
