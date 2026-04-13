@@ -20,5 +20,6 @@ class Settings(BaseSettings):
     MAIL_SSL_TLS: bool
     USE_CREDENTIALS: bool
     VALIDATE_CERTS: bool
+    ADMIN_EMAIL: str
 
 settings = Settings()
