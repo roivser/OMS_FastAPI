@@ -20,7 +20,6 @@ function App() {
     const [orders, setOrders] = useState<Order[]>([]);
     const [adminOrders, setAdminOrders] = useState<Order[]>([]);
 
-    // НОВЫЙ СТЕЙТ: Хранит заказ, по которому кликнули, чтобы открыть модалку
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
     const [loading, setLoading] = useState(false);
@@ -39,17 +38,17 @@ function App() {
     };
 
     const getStatusColor = (status: string) => {
-    const safeStatus = (status || '').toLowerCase();
+        const safeStatus = (status || '').toLowerCase();
 
-    switch (safeStatus) {
-        case 'paid':
-            return 'bg-emerald-100 text-emerald-800';
-        case 'cancelled':
-            return 'bg-red-100 text-red-800';
-        default:
-            return 'bg-amber-100 text-amber-800';
-    }
-};
+        switch (safeStatus) {
+            case 'paid':
+                return 'bg-emerald-100 text-emerald-800';
+            case 'cancelled':
+                return 'bg-red-100 text-red-800';
+            default:
+                return 'bg-amber-100 text-amber-800';
+        }
+    };
 
     // --- API ЗАПРОСЫ ---
     const fetchMe = useCallback(async () => {
@@ -89,7 +88,6 @@ function App() {
     useEffect(() => {
         if (token) {
             fetchMe();
-            // Загружаем товары в фоне всегда, чтобы знать их названия для деталей заказа
             fetchProducts();
         }
     }, [token, fetchMe, fetchProducts]);
@@ -205,21 +203,26 @@ function App() {
     if (!token) {
         return (
             <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-                {/* Блок авторизации остается без изменений */}
                 <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 max-w-md w-full">
                     <h1 className="text-3xl font-bold text-slate-800 mb-2 text-center">OMS System</h1>
                     <p className="text-slate-500 mb-8 text-center">{isLoginMode ? 'Войдите в систему' : 'Создайте аккаунт'}</p>
                     <form onSubmit={handleAuth} className="space-y-4">
-                        <div><label className="block text-sm mb-1 font-medium text-slate-700">Email</label><input
-                            type="email" required
-                            className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
-                            value={authForm.email} onChange={(e) => setAuthForm({...authForm, email: e.target.value})}/>
+                        <div>
+                            <label className="block text-sm mb-1 font-medium text-slate-700">Email</label>
+                            <input
+                                type="email" required
+                                className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                                value={authForm.email}
+                                onChange={(e) => setAuthForm({...authForm, email: e.target.value})}/>
                         </div>
-                        <div><label className="block text-sm mb-1 font-medium text-slate-700">Пароль</label><input
-                            type="password" required minLength={4}
-                            className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
-                            value={authForm.password}
-                            onChange={(e) => setAuthForm({...authForm, password: e.target.value})}/></div>
+                        <div>
+                            <label className="block text-sm mb-1 font-medium text-slate-700">Пароль</label>
+                            <input
+                                type="password" required minLength={4}
+                                className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                                value={authForm.password}
+                                onChange={(e) => setAuthForm({...authForm, password: e.target.value})}/>
+                        </div>
                         <button type="submit"
                                 className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-medium transition-colors">{isLoginMode ? 'Войти' : 'Регистрация'}</button>
                     </form>
@@ -369,7 +372,6 @@ function App() {
                                             </td>
                                             <td className="p-4 font-bold text-slate-800 text-right">{o.totalAmount || o.total_amount} ₽</td>
                                             <td className="p-4 text-right">
-                                                {/* КНОПКА ОТКРЫТИЯ ДЕТАЛЕЙ */}
                                                 <button onClick={() => setSelectedOrder(o)}
                                                         className="text-blue-600 hover:underline text-sm font-medium">Детали
                                                 </button>
@@ -455,7 +457,6 @@ function App() {
                                                         <option value="PAID">Выполнен (PAID)</option>
                                                         <option value="CANCELLED">Отменен (CANCELLED)</option>
                                                     </select>
-                                                    {/* КНОПКА ОТКРЫТИЯ ДЕТАЛЕЙ */}
                                                     <button onClick={() => setSelectedOrder(order)}
                                                             className="text-blue-600 hover:underline text-xs font-medium ml-1">Подробнее
                                                     </button>
@@ -498,32 +499,39 @@ function App() {
 
                             <h4 className="font-bold text-slate-800 mb-3 border-b pb-2">Состав заказа</h4>
                             <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
-                                {selectedOrder.items?.map(item => {
-                                    // Ищем название товара в общем списке товаров
-                                    const product = products.find(p => p.id === item.product_id);
-                                    const name = product ? product.name : `Товар #${item.product_id.split('-')[0]}`;
+                                {selectedOrder.items && selectedOrder.items.length > 0 ? (
+                                    selectedOrder.items.map(item => {
+                                        const pId = item.product_id || item.product_id || '';
+                                        const price = item.price_at_purchase || item.price_at_purchase || 0;
 
-                                    return (
-                                        <div key={item.id}
-                                             className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-gray-100">
-                                            <div>
-                                                <p className="font-medium text-slate-800">{name}</p>
-                                                <p className="text-xs text-slate-500 mt-1">{item.price_at_purchase} ₽
-                                                    x {item.quantity} шт.</p>
+                                        const product = products.find(p => p.id === pId);
+
+                                        return (
+                                            <div key={item.id}
+                                                 className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-gray-100">
+                                                <div>
+                                                    <p className="font-medium text-slate-800">
+                                                        {product?.name || (pId ? `Товар #${pId.split('-')[0]}` : 'Неизвестный товар')}
+                                                    </p>
+                                                    <p className="text-xs text-slate-500">{price} ₽
+                                                        x {item.quantity} шт.</p>
+                                                </div>
+                                                <div className="font-bold text-slate-800">
+                                                    {price * item.quantity} ₽
+                                                </div>
                                             </div>
-                                            <div className="font-bold text-slate-800">
-                                                {item.price_at_purchase * item.quantity} ₽
-                                            </div>
-                                        </div>
-                                    );
-                                })}
+                                        );
+                                    })
+                                ) : (
+                                    <p className="text-slate-500 text-center py-4">Данные о товарах не подгружены</p>
+                                )}
                             </div>
-                        </div>
 
-                        <div className="p-6 border-t border-gray-100 bg-slate-50 flex justify-between items-center">
-                            <span className="text-slate-600 font-medium">Итоговая сумма:</span>
-                            <span
-                                className="text-2xl font-black text-emerald-600">{selectedOrder.totalAmount || selectedOrder.total_amount} ₽</span>
+                            <div className="mt-6 pt-4 border-t border-gray-100 flex justify-between items-center">
+                                <span className="text-slate-600 font-medium">Итоговая сумма:</span>
+                                <span
+                                    className="text-2xl font-black text-emerald-600">{selectedOrder.totalAmount || selectedOrder.total_amount} ₽</span>
+                            </div>
                         </div>
                     </div>
                 </div>
