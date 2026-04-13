@@ -39,16 +39,17 @@ function App() {
     };
 
     const getStatusColor = (status: string) => {
-        const safeStatus = (status || '').toLowerCase();
-        switch (safeStatus) {
-            case 'PAID':
-                return 'bg-emerald-100 text-emerald-800';
-            case 'cancelled':
-                return 'bg-red-100 text-red-800';
-            default:
-                return 'bg-amber-100 text-amber-800';
-        }
-    };
+    const safeStatus = (status || '').toLowerCase();
+
+    switch (safeStatus) {
+        case 'paid':
+            return 'bg-emerald-100 text-emerald-800';
+        case 'cancelled':
+            return 'bg-red-100 text-red-800';
+        default:
+            return 'bg-amber-100 text-amber-800';
+    }
+};
 
     // --- API ЗАПРОСЫ ---
     const fetchMe = useCallback(async () => {
@@ -447,12 +448,12 @@ function App() {
                                                 <td className="p-4 flex flex-col gap-2 items-start">
                                                     <select
                                                         className={`p-2 rounded-lg font-bold outline-none cursor-pointer border ${getStatusColor(order.status)}`}
-                                                        value={order.status || 'pending'}
+                                                        value={order.status || 'PENDING'}
                                                         onChange={(e) => handleUpdateStatus(order.id, e.target.value)}
                                                     >
-                                                        <option value="pending">Ожидает (PENDING)</option>
+                                                        <option value="PENDING">Ожидает (PENDING)</option>
                                                         <option value="PAID">Выполнен (PAID)</option>
-                                                        <option value="cancelled">Отменен (CANCELLED)</option>
+                                                        <option value="CANCELLED">Отменен (CANCELLED)</option>
                                                     </select>
                                                     {/* КНОПКА ОТКРЫТИЯ ДЕТАЛЕЙ */}
                                                     <button onClick={() => setSelectedOrder(order)}
