@@ -155,16 +155,41 @@ function App() {
         setActiveTab('store');
     };
 
+    // Добавление в корзину с витрины
     const addToCart = (product: Product) => {
         setCart(prev => {
             const ex = prev.find(item => item.id === product.id);
             if (ex) {
-                if (ex.cartQuantity >= product.stock_quantity) return prev;
+                if (ex.cartQuantity >= product.stock_quantity) {
+                    showToast('Достигнут максимум на складе', 'error');
+                    return prev;
+                }
                 return prev.map(item => item.id === product.id ? {...item, cartQuantity: item.cartQuantity + 1} : item);
             }
+            showToast('В корзине', 'success');
             return [...prev, {...product, cartQuantity: 1}];
         });
-        showToast('В корзине', 'success');
+    };
+
+    // Изменение количества прямо в корзине
+    const updateCartQuantity = (productId: string, delta: number) => {
+        setCart(prev => {
+            const existing = prev.find(item => item.id === productId);
+            if (!existing) return prev;
+
+            const newQuantity = existing.cartQuantity + delta;
+
+            if (newQuantity > existing.stock_quantity) {
+                showToast('Больше нет в наличии', 'error');
+                return prev;
+            }
+
+            if (newQuantity <= 0) {
+                return prev.filter(item => item.id !== productId);
+            }
+
+            return prev.map(item => item.id === productId ? {...item, cartQuantity: newQuantity} : item);
+        });
     };
 
     const removeFromCart = (id: string) => setCart(prev => prev.filter(i => i.id !== id));
@@ -411,31 +436,51 @@ function App() {
                             </div>
                         </div>
                     ) : activeTab === 'cart' ? (
-                        <div className="max-w-2xl mx-auto bg-white p-8 rounded-2xl shadow-sm border">
+                        <div className="max-w-3xl mx-auto bg-white p-8 rounded-2xl shadow-sm border">
                             <h2 className="text-2xl font-bold mb-6">Ваша корзина</h2>
                             {cart.length === 0 ? <p className="text-center py-10 text-slate-400">Корзина пуста</p> : (
                                 <form onSubmit={handleCheckout}>
                                     <div className="space-y-4 mb-8">
                                         {cart.map(i => (
                                             <div key={i.id}
-                                                 className="flex justify-between items-center mb-4 border-b border-gray-100 pb-4">
-                                                <div>
-                                                    <div className="font-bold">{i.name}</div>
-                                                    <div className="text-xs text-slate-400">{i.price} ₽
-                                                        x {i.cartQuantity}</div>
+                                                 className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-4 border-b border-gray-100 pb-4">
+                                                <div className="flex-1">
+                                                    <div className="font-bold text-slate-800">{i.name}</div>
+                                                    <div className="text-xs text-slate-400">{i.price} ₽ / шт.</div>
                                                 </div>
-                                                <button type="button" onClick={() => removeFromCart(i.id)}
-                                                        className="text-red-500 text-sm font-bold hover:text-red-700 transition-colors">Удалить
-                                                </button>
+
+                                                {/* Кнопки изменения количества */}
+                                                <div
+                                                    className="flex items-center gap-3 bg-slate-50 rounded-xl p-1 border border-gray-100">
+                                                    <button type="button" onClick={() => updateCartQuantity(i.id, -1)}
+                                                            className="w-8 h-8 flex items-center justify-center bg-white rounded-lg shadow-sm text-slate-600 font-bold hover:bg-gray-50 transition-colors">-
+                                                    </button>
+                                                    <span
+                                                        className="font-bold text-sm w-6 text-center">{i.cartQuantity}</span>
+                                                    <button type="button" onClick={() => updateCartQuantity(i.id, 1)}
+                                                            disabled={i.cartQuantity >= i.stock_quantity}
+                                                            className={`w-8 h-8 flex items-center justify-center rounded-lg font-bold transition-colors ${i.cartQuantity >= i.stock_quantity ? 'bg-transparent text-gray-300 cursor-not-allowed' : 'bg-white shadow-sm text-slate-600 hover:bg-gray-50'}`}>+
+                                                    </button>
+                                                </div>
+
+                                                <div
+                                                    className="flex items-center justify-between sm:flex-col sm:items-end w-full sm:w-auto">
+                                                    <div
+                                                        className="font-bold text-blue-600">{i.price * i.cartQuantity} ₽
+                                                    </div>
+                                                    <button type="button" onClick={() => removeFromCart(i.id)}
+                                                            className="text-red-500 text-xs font-bold hover:text-red-700 transition-colors sm:mt-1">Удалить
+                                                    </button>
+                                                </div>
                                             </div>
                                         ))}
                                     </div>
                                     <div
-                                        className="flex justify-between text-xl font-bold my-6 bg-slate-50 p-4 rounded-xl border">
+                                        className="flex justify-between items-center text-xl font-bold mb-6 bg-slate-50 p-4 rounded-xl border border-gray-100">
                                         <span>Итого к оплате:</span><span
-                                        className="text-emerald-600">{cart.reduce((s, i) => s + (i.price * i.cartQuantity), 0)} ₽</span>
+                                        className="text-3xl text-emerald-600">{cart.reduce((s, i) => s + (i.price * i.cartQuantity), 0)} ₽</span>
                                     </div>
-                                    <div className="space-y-4 mb-6">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                                         <div>
                                             <label
                                                 className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Ваше
@@ -454,8 +499,8 @@ function App() {
                                         </div>
                                     </div>
                                     <button type="submit"
-                                            className="w-full bg-blue-600 hover:bg-blue-700 transition-colors text-white py-4 rounded-xl font-black text-lg shadow-xl shadow-blue-100">Оформить
-                                        заказ
+                                            className="w-full bg-blue-600 hover:bg-blue-700 transition-colors text-white py-4 rounded-xl font-black text-lg shadow-xl shadow-blue-100">ОФОРМИТЬ
+                                        ЗАКАЗ
                                     </button>
                                 </form>
                             )}
@@ -481,10 +526,10 @@ function App() {
                                         <td className="p-4"><span
                                             className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${getStatusColor(o.status)}`}>{o.status}</span>
                                         </td>
-                                        <td className="p-4 font-black text-right text-slate-800">{o.total_amount || o.totalAmount} ₽</td>
+                                        <td className="p-4 font-black text-right text-slate-800">{o.totalAmount || o.total_amount} ₽</td>
                                         <td className="p-4 text-right">
                                             <button onClick={() => setSelectedOrder(o)}
-                                                    className="text-blue-600 font-bold hover:underline">Детали
+                                                    className="text-blue-600 font-bold hover:underline text-xs uppercase tracking-wide">Детали
                                             </button>
                                         </td>
                                     </tr>
