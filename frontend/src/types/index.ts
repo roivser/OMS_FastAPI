@@ -15,9 +15,10 @@ export interface OrderItem {
 
 export interface Order {
     id: string;
-    status: 'PENDING' | 'PAID' | 'SHIPPED' | 'CANCELLED';
+    status: string;
     totalAmount: number;
     createdAt: string;
+    phone?: string | null;
     items: OrderItem[];
 }
 
