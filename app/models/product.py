@@ -15,3 +15,4 @@ class Product(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     price: Mapped[decimal.Decimal] = mapped_column(DECIMAL(10, 2) ,nullable=False)
     stock_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    image_url: Mapped[str] = mapped_column(String(255), nullable=True) # Новое поле: ссылка на картинку (nullable=True, чтобы старые товары не сломались)

@@ -1,10 +1,16 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.products import router as products_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.auth import router as auth_router
+from fastapi.staticfiles import StaticFiles
 
 app = FastAPI(title="Order Management System")
+
+os.makedirs("uploads", exist_ok=True)  # Создаст папку uploads, если её нет
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 app.add_middleware(
     CORSMiddleware,
