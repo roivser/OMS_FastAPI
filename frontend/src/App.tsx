@@ -31,12 +31,21 @@ function App() {
     const [productForm, setProductForm] = useState({
         name: '', description: '', price: '', stock_quantity: ''
     });
-    // Стейт для загрузки картинки
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [editingId, setEditingId] = useState<string | null>(null);
 
     // --- УТИЛИТЫ ---
-    const showToast = (message: string, type: 'success' | 'error') => {
-        setToast({message, type});
+    const showToast = (message: any, type: 'success' | 'error') => {
+        let safeMessage = "Произошла ошибка";
+        if (typeof message === 'string') {
+            safeMessage = message;
+        } else if (Array.isArray(message)) {
+            safeMessage = message[0]?.msg || "Ошибка валидации данных";
+        } else if (typeof message === 'object' && message !== null) {
+            safeMessage = JSON.stringify(message);
+        }
+
+        setToast({message: safeMessage, type});
         setTimeout(() => setToast(null), 3000);
     };
 
@@ -67,7 +76,6 @@ function App() {
             const response = await apiClient.get<Product[]>('/products/');
             setProducts(response.data);
         } catch (error) {
-            console.error("Ошибка загрузки товаров", error);
         }
     }, []);
 
@@ -76,7 +84,6 @@ function App() {
             const response = await apiClient.get<Order[]>('/orders/');
             setOrders(response.data);
         } catch (error) {
-            console.error("Ошибка загрузки заказов", error);
         }
     }, []);
 
@@ -85,7 +92,6 @@ function App() {
             const response = await apiClient.get<Order[]>('/orders/all');
             setAdminOrders(response.data);
         } catch (error) {
-            console.error("Ошибка загрузки всех заказов", error);
         }
     }, []);
 
@@ -102,19 +108,23 @@ function App() {
         setLoading(true);
         if (activeTab === 'store') fetchProducts().finally(() => setLoading(false));
         else if (activeTab === 'dashboard') fetchOrders().finally(() => setLoading(false));
-        else if (activeTab === 'admin') fetchAdminOrders().finally(() => setLoading(false));
-        else setLoading(false);
+        else if (activeTab === 'admin') {
+            fetchProducts();
+            fetchAdminOrders().finally(() => setLoading(false));
+        } else setLoading(false);
     }, [activeTab, fetchProducts, fetchOrders, fetchAdminOrders, token]);
 
-    // --- ОБРАБОТЧИКИ ---
+    // --- АВТОРИЗАЦИЯ ---
     const handleAuth = async (e: React.FormEvent) => {
         e.preventDefault();
         try {
             if (isLoginMode) {
-                const formData = new URLSearchParams();
-                formData.append('username', authForm.email);
-                formData.append('password', authForm.password);
-                const response = await apiClient.post('/auth/login', formData);
+                // Отправляем как JSON, поле называется username, как того требует бэкенд
+                const response = await apiClient.post('/auth/login', {
+                    username: authForm.email,
+                    password: authForm.password
+                });
+
                 localStorage.setItem('token', response.data.access_token);
                 setToken(response.data.access_token);
                 showToast('Успешный вход!', 'success');
@@ -138,6 +148,7 @@ function App() {
         setActiveTab('store');
     };
 
+    // --- КОРЗИНА И ЗАКАЗЫ ---
     const addToCart = (product: Product) => {
         setCart(prev => {
             const existing = prev.find(item => item.id === product.id);
@@ -177,33 +188,6 @@ function App() {
         }
     };
 
-    const handleCreateProduct = async (e: React.FormEvent) => {
-        e.preventDefault();
-        try {
-            let imageUrl = null;
-
-            // Если выбран файл, сначала загружаем его
-            if (selectedFile) {
-                imageUrl = await uploadFile(selectedFile);
-            }
-
-            await apiClient.post('/products/', {
-                name: productForm.name,
-                description: productForm.description,
-                price: Number(productForm.price),
-                stock_quantity: Number(productForm.stock_quantity),
-                image_url: imageUrl // Отправляем ссылку на сохраненный файл
-            });
-
-            showToast('Товар успешно добавлен!', 'success');
-            setProductForm({name: '', description: '', price: '', stock_quantity: ''});
-            setSelectedFile(null);
-            fetchProducts();
-        } catch (error: any) {
-            showToast(error.response?.data?.detail || 'Ошибка создания', 'error');
-        }
-    };
-
     const handleUpdateStatus = async (orderId: string, newStatus: string) => {
         try {
             await apiClient.patch(`/orders/${orderId}/status`, {status: newStatus});
@@ -211,6 +195,66 @@ function App() {
             fetchAdminOrders();
         } catch (error: any) {
             showToast(error.response?.data?.detail || 'Ошибка обновления статуса', 'error');
+        }
+    };
+
+    // --- CRUD ТОВАРОВ (АДМИН) ---
+    const handleEditStart = (product: Product) => {
+        setEditingId(product.id);
+        setProductForm({
+            name: product.name,
+            description: product.description,
+            price: product.price.toString(),
+            stock_quantity: product.stock_quantity.toString()
+        });
+        window.scrollTo({top: 0, behavior: 'smooth'});
+    };
+
+    const handleCancelEdit = () => {
+        setEditingId(null);
+        setProductForm({name: '', description: '', price: '', stock_quantity: ''});
+        setSelectedFile(null);
+    };
+
+    const handleSubmitProduct = async (e: React.FormEvent) => {
+        e.preventDefault();
+        try {
+            let imageUrl = null;
+            if (selectedFile) {
+                imageUrl = await uploadFile(selectedFile);
+            }
+
+            const payload = {
+                name: productForm.name,
+                description: productForm.description,
+                price: Number(productForm.price),
+                stock_quantity: Number(productForm.stock_quantity),
+                image_url: imageUrl || (editingId ? undefined : null)
+            };
+
+            if (editingId) {
+                await apiClient.put(`/products/${editingId}`, payload);
+                showToast('Товар успешно обновлен!', 'success');
+            } else {
+                await apiClient.post('/products/', payload);
+                showToast('Товар успешно добавлен!', 'success');
+            }
+
+            handleCancelEdit();
+            fetchProducts();
+        } catch (error: any) {
+            showToast(error.response?.data?.detail || 'Ошибка сохранения', 'error');
+        }
+    };
+
+    const handleDeleteProduct = async (id: string) => {
+        if (!window.confirm('Вы уверены, что хотите удалить этот товар?')) return;
+        try {
+            await apiClient.delete(`/products/${id}`);
+            showToast('Товар удален', 'success');
+            fetchProducts();
+        } catch (error: any) {
+            showToast('Ошибка при удалении', 'error');
         }
     };
 
@@ -224,29 +268,23 @@ function App() {
                     <form onSubmit={handleAuth} className="space-y-4">
                         <div>
                             <label className="block text-sm mb-1 font-medium text-slate-700">Email</label>
-                            <input
-                                type="email" required
-                                className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
-                                value={authForm.email}
-                                onChange={(e) => setAuthForm({...authForm, email: e.target.value})}/>
+                            <input type="email" required
+                                   className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                                   value={authForm.email}
+                                   onChange={(e) => setAuthForm({...authForm, email: e.target.value})}/>
                         </div>
                         <div>
                             <label className="block text-sm mb-1 font-medium text-slate-700">Пароль</label>
-                            <input
-                                type="password" required minLength={4}
-                                className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
-                                value={authForm.password}
-                                onChange={(e) => setAuthForm({...authForm, password: e.target.value})}/>
+                            <input type="password" required minLength={4}
+                                   className="w-full px-4 py-2 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                                   value={authForm.password}
+                                   onChange={(e) => setAuthForm({...authForm, password: e.target.value})}/>
                         </div>
                         <button type="submit"
-                                className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-medium transition-colors">
-                            {isLoginMode ? 'Войти' : 'Регистрация'}
-                        </button>
+                                className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-medium transition-colors">{isLoginMode ? 'Войти' : 'Регистрация'}</button>
                     </form>
                     <button onClick={() => setIsLoginMode(!isLoginMode)}
-                            className="w-full mt-6 text-sm text-blue-600 hover:underline">
-                        {isLoginMode ? 'Нет аккаунта? Зарегистрироваться' : 'Уже есть аккаунт? Войти'}
-                    </button>
+                            className="w-full mt-6 text-sm text-blue-600 hover:underline">{isLoginMode ? 'Нет аккаунта? Зарегистрироваться' : 'Уже есть аккаунт? Войти'}</button>
                 </div>
                 {toast && <div
                     className={`fixed bottom-8 right-8 px-6 py-4 rounded-xl shadow-xl text-white font-medium ${toast.type === 'success' ? 'bg-emerald-500' : 'bg-red-500'}`}>{toast.message}</div>}
@@ -298,31 +336,24 @@ function App() {
                             {products.map((product) => (
                                 <div key={product.id}
                                      className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden flex flex-col">
-                                    {/* КАРТИНКА ИЛИ ЗАГЛУШКА */}
                                     <div className="h-48 bg-slate-100 flex items-center justify-center overflow-hidden">
                                         {product.image_url ? (
-                                            <img
-                                                src={`http://localhost:8000${product.image_url}`}
-                                                alt={product.name}
-                                                className="w-full h-full object-cover"
-                                            />
+                                            <img src={`http://localhost:8000${product.image_url}`} alt={product.name}
+                                                 className="w-full h-full object-cover"/>
                                         ) : (
                                             <span className="text-slate-400 font-medium">Нет фото</span>
                                         )}
                                     </div>
-
                                     <div className="p-6 flex-1 flex flex-col">
                                         <h2 className="text-xl font-bold text-slate-800 line-clamp-1">{product.name}</h2>
                                         <p className="text-slate-500 mt-2 text-sm line-clamp-2 flex-1">{product.description}</p>
                                         <div className="mt-6 flex justify-between items-end">
-                                            <div>
-                                                <p className="text-xs text-slate-400 mb-1">Цена</p>
-                                                <p className="text-2xl font-black text-emerald-600">{product.price} ₽</p>
+                                            <div><p className="text-xs text-slate-400 mb-1">Цена</p><p
+                                                className="text-2xl font-black text-emerald-600">{product.price} ₽</p>
                                             </div>
-                                            <div className="text-right">
-                                                <p className="text-xs text-slate-400 mb-1">На складе</p>
-                                                <span
-                                                    className="bg-blue-50 text-blue-700 px-2 py-1 rounded-lg text-sm font-bold">{product.stock_quantity} шт.</span>
+                                            <div className="text-right"><p className="text-xs text-slate-400 mb-1">На
+                                                складе</p><span
+                                                className="bg-blue-50 text-blue-700 px-2 py-1 rounded-lg text-sm font-bold">{product.stock_quantity} шт.</span>
                                             </div>
                                         </div>
                                         <button onClick={() => addToCart(product)}
@@ -353,14 +384,11 @@ function App() {
                                         {cart.map(item => (
                                             <div key={item.id}
                                                  className="flex justify-between items-center border-b border-gray-50 pb-4">
-                                                <div>
-                                                    <p className="font-bold text-slate-800">{item.name}</p>
-                                                    <p className="text-sm text-slate-500">{item.price} ₽
-                                                        x {item.cartQuantity} шт.</p>
-                                                </div>
-                                                <div className="flex items-center gap-4">
-                                                    <span
-                                                        className="font-bold text-slate-800">{item.price * item.cartQuantity} ₽</span>
+                                                <div><p className="font-bold text-slate-800">{item.name}</p><p
+                                                    className="text-sm text-slate-500">{item.price} ₽
+                                                    x {item.cartQuantity} шт.</p></div>
+                                                <div className="flex items-center gap-4"><span
+                                                    className="font-bold text-slate-800">{item.price * item.cartQuantity} ₽</span>
                                                     <button onClick={() => removeFromCart(item.id)}
                                                             className="text-red-500 hover:text-red-700 text-sm font-medium transition-colors">Удалить
                                                     </button>
@@ -370,20 +398,18 @@ function App() {
                                     </div>
                                     <form onSubmit={handleCheckout}
                                           className="bg-slate-50 p-6 rounded-xl border border-gray-100">
-                                        <div className="flex justify-between items-center mb-6">
-                                            <span className="text-lg text-slate-600">Итого к оплате:</span>
-                                            <span className="text-3xl font-black text-emerald-600">{cartTotal} ₽</span>
-                                        </div>
-                                        <div className="mb-6">
-                                            <label className="block text-sm font-medium text-slate-700 mb-1">Телефон для
-                                                связи</label>
-                                            <input type="tel" required placeholder="+7 (999) 000-00-00"
-                                                   className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
-                                                   value={phone} onChange={(e) => setPhone(e.target.value)}/>
-                                        </div>
+                                        <div className="flex justify-between items-center mb-6"><span
+                                            className="text-lg text-slate-600">Итого к оплате:</span><span
+                                            className="text-3xl font-black text-emerald-600">{cartTotal} ₽</span></div>
+                                        <div className="mb-6"><label
+                                            className="block text-sm font-medium text-slate-700 mb-1">Телефон для
+                                            связи</label><input type="tel" required placeholder="+7 (999) 000-00-00"
+                                                                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
+                                                                value={phone}
+                                                                onChange={(e) => setPhone(e.target.value)}/></div>
                                         <button type="submit"
-                                                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl transition-colors text-lg shadow-sm">
-                                            Подтвердить заказ
+                                                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl transition-colors text-lg shadow-sm">Подтвердить
+                                            заказ
                                         </button>
                                     </form>
                                 </div>
@@ -425,56 +451,114 @@ function App() {
                                 </table>
                             )}
                         </div>
-                    ) : (
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                            <div
-                                className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 lg:col-span-1 h-fit">
-                                <h2 className="text-xl font-bold text-slate-800 mb-6">Новый товар</h2>
-                                <form onSubmit={handleCreateProduct} className="space-y-4">
-                                    <input type="text" placeholder="Название" required
-                                           className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                           value={productForm.name}
-                                           onChange={e => setProductForm({...productForm, name: e.target.value})}/>
-                                    <textarea placeholder="Описание" required
-                                              className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                              value={productForm.description} onChange={e => setProductForm({
-                                        ...productForm,
-                                        description: e.target.value
-                                    })}/>
-                                    <div className="flex gap-2">
-                                        <input type="number" placeholder="Цена (₽)" required
+                    ) : activeTab === 'admin' ? (
+                        <div className="flex flex-col gap-8">
+                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                                <div
+                                    className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 lg:col-span-1 h-fit">
+                                    <h2 className="text-xl font-bold text-slate-800 mb-6">{editingId ? 'Редактировать товар' : 'Новый товар'}</h2>
+                                    <form onSubmit={handleSubmitProduct} className="space-y-4">
+                                        <input type="text" placeholder="Название" required
                                                className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                               value={productForm.price}
-                                               onChange={e => setProductForm({...productForm, price: e.target.value})}/>
-                                        <input type="number" placeholder="Кол-во" required
-                                               className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                               value={productForm.stock_quantity} onChange={e => setProductForm({
+                                               value={productForm.name}
+                                               onChange={e => setProductForm({...productForm, name: e.target.value})}/>
+                                        <textarea placeholder="Описание" required
+                                                  className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
+                                                  value={productForm.description} onChange={e => setProductForm({
                                             ...productForm,
-                                            stock_quantity: e.target.value
+                                            description: e.target.value
                                         })}/>
-                                    </div>
+                                        <div className="flex gap-2">
+                                            <input type="number" placeholder="Цена (₽)" required
+                                                   className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
+                                                   value={productForm.price} onChange={e => setProductForm({
+                                                ...productForm,
+                                                price: e.target.value
+                                            })}/>
+                                            <input type="number" placeholder="Кол-во" required
+                                                   className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
+                                                   value={productForm.stock_quantity} onChange={e => setProductForm({
+                                                ...productForm,
+                                                stock_quantity: e.target.value
+                                            })}/>
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm mb-1 text-slate-500">Изображение
+                                                (опционально)</label>
+                                            <input
+                                                type="file" accept="image/*"
+                                                key={selectedFile ? selectedFile.name : 'empty'}
+                                                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                                                className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer outline-none"
+                                            />
+                                        </div>
+                                        <div className="flex gap-2 pt-2">
+                                            <button type="submit"
+                                                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium p-3 rounded-xl transition-colors">{editingId ? 'Сохранить' : 'Создать'}</button>
+                                            {editingId && <button type="button" onClick={handleCancelEdit}
+                                                                  className="px-4 bg-gray-100 hover:bg-gray-200 text-slate-600 rounded-xl font-medium transition-colors">Отмена</button>}
+                                        </div>
+                                    </form>
+                                </div>
 
-                                    <div>
-                                        <label className="block text-sm mb-1 text-slate-500">Изображение
-                                            (опционально)</label>
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            key={selectedFile ? selectedFile.name : 'empty'} // Для сброса input после сабмита
-                                            onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                                            className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer outline-none"
-                                        />
+                                <div
+                                    className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden lg:col-span-2">
+                                    <div className="p-6 border-b border-gray-100 bg-slate-50">
+                                        <h2 className="text-xl font-bold text-slate-800">Управление каталогом</h2>
                                     </div>
-
-                                    <button type="submit"
-                                            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium p-3 rounded-xl transition-colors">Создать
-                                        товар
-                                    </button>
-                                </form>
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left text-sm">
+                                            <thead>
+                                            <tr className="border-b border-gray-100 text-slate-500 bg-white">
+                                                <th className="p-4 font-medium">Товар</th>
+                                                <th className="p-4 font-medium">Цена</th>
+                                                <th className="p-4 font-medium">Склад</th>
+                                                <th className="p-4 font-medium">Действия</th>
+                                            </tr>
+                                            </thead>
+                                            <tbody>
+                                            {products.map(p => (
+                                                <tr key={p.id}
+                                                    className="border-b border-gray-50 hover:bg-slate-50 transition-colors">
+                                                    <td className="p-4">
+                                                        <div className="flex items-center gap-3">
+                                                            <div
+                                                                className="w-10 h-10 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0 border border-gray-200">
+                                                                {p.image_url ?
+                                                                    <img src={`http://localhost:8000${p.image_url}`}
+                                                                         className="w-full h-full object-cover"
+                                                                         alt=""/> : <span
+                                                                        className="text-[10px] text-gray-400 flex h-full items-center justify-center">Нет</span>}
+                                                            </div>
+                                                            <span className="font-medium text-slate-800">{p.name}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="p-4 font-bold text-emerald-600">{p.price} ₽</td>
+                                                    <td className="p-4 text-slate-600">{p.stock_quantity} шт.</td>
+                                                    <td className="p-4">
+                                                        <div className="flex items-center gap-3">
+                                                            <button onClick={() => handleEditStart(p)}
+                                                                    className="text-blue-600 hover:underline text-sm font-medium">Править
+                                                            </button>
+                                                            <button onClick={() => handleDeleteProduct(p.id)}
+                                                                    className="text-red-500 hover:underline text-sm font-medium">Удалить
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                            {products.length === 0 && <tr>
+                                                <td colSpan={4} className="p-8 text-center text-slate-500">Товаров пока
+                                                    нет
+                                                </td>
+                                            </tr>}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
                             </div>
 
-                            <div
-                                className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden lg:col-span-2">
+                            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                                 <div
                                     className="p-6 border-b border-gray-100 bg-slate-50 flex justify-between items-center">
                                     <h2 className="text-xl font-bold text-slate-800">Все заказы системы</h2>
@@ -519,12 +603,17 @@ function App() {
                                                 </td>
                                             </tr>
                                         ))}
+                                        {adminOrders.length === 0 && <tr>
+                                            <td colSpan={4} className="p-8 text-center text-slate-500">Заказов пока
+                                                нет
+                                            </td>
+                                        </tr>}
                                         </tbody>
                                     </table>
                                 </div>
                             </div>
                         </div>
-                    )}
+                    ) : null}
             </div>
 
             {/* --- МОДАЛЬНОЕ ОКНО "ДЕТАЛИ ЗАКАЗА" --- */}
@@ -539,43 +628,32 @@ function App() {
                             <button onClick={() => setSelectedOrder(null)}
                                     className="text-slate-400 hover:text-slate-700 text-2xl font-bold leading-none">&times;</button>
                         </div>
-
                         <div className="p-6">
                             <div className="grid grid-cols-2 gap-4 mb-6 text-sm">
-                                <div>
-                                    <span className="block text-slate-500 mb-1">Дата оформления:</span>
-                                    <span
-                                        className="font-medium text-slate-800">{new Date(selectedOrder.createdAt || selectedOrder.created_at || '').toLocaleString()}</span>
+                                <div><span className="block text-slate-500 mb-1">Дата оформления:</span><span
+                                    className="font-medium text-slate-800">{new Date(selectedOrder.createdAt || selectedOrder.created_at || '').toLocaleString()}</span>
                                 </div>
-                                <div>
-                                    <span className="block text-slate-500 mb-1">Телефон клиента:</span>
-                                    <span
-                                        className="font-medium text-slate-800">{selectedOrder.phone || 'Не указан'}</span>
+                                <div><span className="block text-slate-500 mb-1">Телефон клиента:</span><span
+                                    className="font-medium text-slate-800">{selectedOrder.phone || 'Не указан'}</span>
                                 </div>
-                                <div>
-                                    <span className="block text-slate-500 mb-1">Статус:</span>
-                                    <span
-                                        className={`px-2 py-1 rounded text-xs font-bold inline-block ${getStatusColor(selectedOrder.status)}`}>{selectedOrder.status || 'PENDING'}</span>
+                                <div><span className="block text-slate-500 mb-1">Статус:</span><span
+                                    className={`px-2 py-1 rounded text-xs font-bold inline-block ${getStatusColor(selectedOrder.status)}`}>{selectedOrder.status || 'PENDING'}</span>
                                 </div>
                             </div>
-
                             <h4 className="font-bold text-slate-800 mb-3 border-b pb-2">Состав заказа</h4>
                             <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
                                 {selectedOrder.items && selectedOrder.items.length > 0 ? (
                                     selectedOrder.items.map(item => {
-                                        const pId = item.product_id || item.productId || '';
-                                        const price = item.price_at_purchase || item.priceAtPurchase || 0;
+                                        const pId = item.product_id || item.product_id || '';
+                                        const price = item.price_at_purchase || item.price_at_purchase || 0;
                                         const product = products.find(p => p.id === pId);
-
                                         return (
                                             <div key={item.id}
                                                  className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-gray-100">
                                                 <div className="flex items-center gap-3">
-                                                    {/* Микро-превью картинки в модалке заказа */}
-                                                    {product?.image_url && (
+                                                    {product?.image_url &&
                                                         <img src={`http://localhost:8000${product.image_url}`} alt=""
-                                                             className="w-10 h-10 object-cover rounded-lg border border-gray-200"/>
-                                                    )}
+                                                             className="w-10 h-10 object-cover rounded-lg border border-gray-200"/>}
                                                     <div>
                                                         <p className="font-medium text-slate-800">{product?.name || (pId ? `Товар #${pId.split('-')[0]}` : 'Неизвестный товар')}</p>
                                                         <p className="text-xs text-slate-500">{price} ₽
@@ -587,11 +665,8 @@ function App() {
                                             </div>
                                         );
                                     })
-                                ) : (
-                                    <p className="text-slate-500 text-center py-4">Данные о товарах не подгружены</p>
-                                )}
+                                ) : <p className="text-slate-500 text-center py-4">Данные о товарах не подгружены</p>}
                             </div>
-
                             <div className="mt-6 pt-4 border-t border-gray-100 flex justify-between items-center">
                                 <span className="text-slate-600 font-medium">Итоговая сумма:</span>
                                 <span
@@ -601,7 +676,6 @@ function App() {
                     </div>
                 </div>
             )}
-
             {toast && <div
                 className={`fixed bottom-8 right-8 px-6 py-4 rounded-xl shadow-xl text-white font-medium z-[100] transition-all ${toast.type === 'success' ? 'bg-emerald-500' : 'bg-red-500'}`}>{toast.message}</div>}
         </div>

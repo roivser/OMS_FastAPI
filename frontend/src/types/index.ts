@@ -10,11 +10,8 @@ export interface Product {
 export interface OrderItem {
     id: string;
     quantity: number;
-    // Делаем опциональными оба варианта написания
     product_id?: string;
-    productId?: string;
     price_at_purchase?: number;
-    priceAtPurchase?: number;
 }
 
 export interface Order {
