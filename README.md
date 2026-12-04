@@ -58,3 +58,6 @@
 * `/frontend` — Фронтенд на React.
 * `/alembic` — Скрипты миграций БД.
 * `docker-compose.yml` — Оркестрация контейнеров.
+## CORS
+
+Production: set `CORS_ALLOWED_ORIGINS` in `.env` to the comma-separated frontend origins (scheme, hostname and optional port; no trailing slash). Wildcard origins are ignored. The defaults support local development only.
